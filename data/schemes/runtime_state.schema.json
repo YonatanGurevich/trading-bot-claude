@@ -1,0 +1,181 @@
+{
+  "_comment": "Runtime state schema for live trading dashboard. Single source of truth. UI must NOT compute logic.",
+
+  "meta": {
+    "strategy_name": "CCS_baseline",
+    "version": "1.0",
+    "start_time": "2026-03-26T13:30:00Z",
+    "timezone": "America/New_York"
+  },
+
+  "account": {
+    "net_liquidity": 52340.25,
+    "buying_power": 120000.0,
+    "cash": 18000.0,
+    "currency": "USD",
+    "last_update": "2026-03-26T14:15:02Z",
+    "daily_pnl_usd": -312.50,
+    "daily_pnl_pct": -0.5972,
+    "daily_loss_halted": false
+  },
+
+  "bot": {
+    "_comment": "Global bot state",
+
+    "status": "RUNNING",
+    "_status_enum": ["RUNNING", "STOPPED", "ERROR"],
+
+    "sub_status": "WAITING_FOR_BAR_CLOSE",
+    "_sub_status_enum": [
+      "WAITING_FOR_BAR_CLOSE",
+      "EVALUATING",
+      "PLACING_ORDER",
+      "COOLDOWN",
+      "IDLE"
+    ],
+
+    "current_time": "2026-03-26T14:16:00Z",
+    "last_cycle_time": "2026-03-26T14:15:10Z",
+    "next_expected_bar": "2026-03-26T14:30:00Z",
+
+    "cooldown_active": false,
+    "cooldown_remaining_bars": 0,
+
+    "active_tickers": 5,
+    "open_positions": 1,
+    "daily_loss_halted": false
+  },
+
+  "tickers": {
+    "_comment": "Keyed by symbol",
+
+    "AAPL": {
+      "price": {
+        "last": 189.12,
+        "bid": 189.1,
+        "ask": 189.15,
+        "timestamp": "2026-03-26T14:16:01Z"
+      },
+
+      "last_candle": {
+        "time": "2026-03-26T14:15:00Z",
+        "open": 187.5,
+        "high": 190.0,
+        "low": 187.2,
+        "close": 189.0,
+        "volume": 1200345
+      },
+
+      "evaluation": {
+        "_comment": "Result of last completed 15m evaluation",
+
+        "last_eval_time": "2026-03-26T14:15:10Z",
+
+        "eligible": false,
+        "_eligible_comment": "True only if ALL required layers passed",
+
+        "failed_layer": "trend_strength",
+        "_failed_layer_comment": "First failing layer in evaluation order",
+
+        "failed_condition": "ema21_gt_ema50",
+        "_failed_condition_comment": "First failing condition inside the failed layer"
+      },
+
+      "layers": {
+        "_comment": "Evaluation stops on first failed layer. Remaining layers marked as skipped",
+
+        "market_regime": {
+          "enabled": true,
+          "passed": true,
+          "score": 3,
+          "required": 3
+        },
+
+        "daily_bias": {
+          "enabled": true,
+          "passed": true,
+          "score": 4,
+          "required": 4
+        },
+
+        "trend_strength": {
+          "enabled": true,
+          "passed": false,
+          "score": 2,
+          "required": 3
+        },
+
+        "pullback_quality": {
+          "enabled": true,
+          "passed": false,
+          "skipped": true
+        },
+
+        "volatility": {
+          "enabled": true,
+          "passed": false,
+          "skipped": true
+        },
+
+        "entry_trigger": {
+          "enabled": true,
+          "passed": false,
+          "skipped": true
+        }
+      },
+
+      "state": {
+        "in_position": false,
+        "cooldown": false,
+        "cooldown_remaining": 0
+      }
+    }
+  },
+
+  "positions": {
+    "_comment": "Only open positions",
+
+    "AAPL": {
+      "direction": "LONG",
+      "_direction_enum": ["LONG"],
+
+      "quantity": 100,
+
+      "entry_price": 185.2,
+      "current_price": 189.12,
+
+      "pnl": {
+        "unrealized": 392.0,
+        "percent": 2.12
+      },
+
+      "risk": {
+        "stop_loss": 182.0,
+        "take_profit": 194.0,
+        "risk_reward_ratio": 3.0
+      },
+
+      "timing": {
+        "entry_time": "2026-03-26T13:45:00Z",
+        "bars_since_entry": 2
+      }
+    }
+  },
+
+  "system": {
+    "_comment": "Infrastructure + health monitoring",
+
+    "ibkr": {
+      "connected": true,
+      "last_heartbeat": "2026-03-26T14:16:02Z"
+    },
+
+    "data": {
+      "last_market_data": "2026-03-26T14:16:01Z",
+      "last_candle_update": "2026-03-26T14:15:00Z"
+    },
+
+    "errors": [],
+    "warnings": []
+  }
+}

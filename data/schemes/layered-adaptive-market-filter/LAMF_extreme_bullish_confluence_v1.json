@@ -1,0 +1,290 @@
+{
+  "name": "EBC_v1_Deterministic",
+
+  "universe": {
+    "tickers": [
+      "AAPL","NVDA","TSLA","MSFT","AMZN",
+      "GOOGL","META","COIN","SHOP","CRWD",
+      "AFRM","HIMS","HOOD","AVGO","DIS"
+    ],
+    "start_date": "2020-01-01",
+    "end_date": "2026-01-01"
+  },
+
+  "timeframes": {
+    "daily": "1d",
+    "h1": "1h",
+    "m15": "15m"
+  },
+
+  "layers": {
+
+    "daily": {
+      "required": 4,
+      "conditions": [
+
+        {
+          "id": "daily_close_gt_sma_200",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "close" },
+          "rhs": { "indicator": "sma", "length": 200 },
+          "operator": ">"
+        },
+
+        {
+          "id": "daily_ema50_slope_positive",
+          "type": "indicator_delta",
+          "indicator": { "indicator": "ema", "length": 50 },
+          "current_offset": 0,
+          "past_offset": 1,
+          "operator": ">"
+        },
+
+        {
+          "id": "daily_rsi_gt_50",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "rsi", "length": 14 },
+          "rhs": { "value": 50 },
+          "operator": ">"
+        },
+
+        {
+          "id": "daily_macd_hist_gt_0",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "macd_hist" },
+          "rhs": { "value": 0 },
+          "operator": ">"
+        },
+
+        {
+          "id": "daily_obv_trend_3bars",
+          "type": "indicator_compare_offset",
+          "lhs": { "indicator": "obv", "offset": 1 },
+          "rhs": { "indicator": "obv", "offset": 4 },
+          "operator": ">"
+        }
+
+      ]
+    },
+
+    "h1": {
+      "required": 4,
+      "conditions": [
+
+        {
+          "id": "h1_close_gt_ema50",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "close" },
+          "rhs": { "indicator": "ema", "length": 50 },
+          "operator": ">"
+        },
+
+        {
+          "id": "h1_rsi_between_40_60",
+          "type": "indicator_range",
+          "indicator": { "indicator": "rsi", "length": 14 },
+          "min": 40,
+          "max": 60,
+          "inclusive": true
+        },
+
+        {
+          "id": "h1_macd_hist_gt_0",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "macd_hist" },
+          "rhs": { "value": 0 },
+          "operator": ">"
+        },
+
+        {
+          "id": "h1_ema10_gt_ema21",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "ema", "length": 10 },
+          "rhs": { "indicator": "ema", "length": 21 },
+          "operator": ">"
+        },
+
+        {
+          "id": "h1_close_gt_open",
+          "type": "price_compare",
+          "lhs": { "field": "close" },
+          "rhs": { "field": "open" },
+          "operator": ">"
+        },
+
+        {
+          "id": "h1_volume_gt_1p5_sma20",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "volume" },
+          "rhs": { "indicator": "sma", "length": 20, "source": "volume", "multiplier": 1.5 },
+          "operator": ">"
+        }
+
+      ]
+    },
+
+    "m15": {
+      "required": 4,
+      "conditions": [
+
+        {
+          "id": "m15_close_gt_ema10",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "close" },
+          "rhs": { "indicator": "ema", "length": 10 },
+          "operator": ">"
+        },
+
+        {
+          "id": "m15_close_gt_ema21",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "close" },
+          "rhs": { "indicator": "ema", "length": 21 },
+          "operator": ">"
+        },
+
+        {
+          "id": "m15_rsi_between_45_70",
+          "type": "indicator_range",
+          "indicator": { "indicator": "rsi", "length": 14 },
+          "min": 45,
+          "max": 70,
+          "inclusive": true
+        },
+
+        {
+          "id": "m15_macd_hist_gt_0",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "macd_hist" },
+          "rhs": { "value": 0 },
+          "operator": ">"
+        },
+
+        {
+          "id": "m15_volume_gt_1p2_sma20",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "volume" },
+          "rhs": { "indicator": "sma", "length": 20, "source": "volume", "multiplier": 1.2 },
+          "operator": ">"
+        },
+
+        {
+          "id": "m15_close_gt_open",
+          "type": "price_compare",
+          "lhs": { "field": "close" },
+          "rhs": { "field": "open" },
+          "operator": ">"
+        },
+
+        {
+          "id": "m15_breakout_5",
+          "type": "price_compare_lookback",
+          "lhs": { "field": "close", "offset": 0 },
+          "rhs": {
+            "aggregation": "max",
+            "field": "high",
+            "lookback": 5,
+            "exclude_current_bar": true
+          },
+          "operator": ">"
+        }
+
+      ]
+    },
+
+    "spy": {
+      "symbol": "SPY",
+      "required": 3,
+      "conditions": [
+
+        {
+          "id": "spy_close_gt_ema50",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "close" },
+          "rhs": { "indicator": "ema", "length": 50 },
+          "operator": ">"
+        },
+
+        {
+          "id": "spy_rsi_gt_50",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "rsi", "length": 14 },
+          "rhs": { "value": 50 },
+          "operator": ">"
+        },
+
+        {
+          "id": "spy_macd_hist_gt_0",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "macd_hist" },
+          "rhs": { "value": 0 },
+          "operator": ">"
+        }
+
+      ]
+    }
+
+  },
+
+  "entry": {
+    "type": "close_plus_slippage",
+    "slippage": 0.02
+  },
+
+  "risk": {
+    "stop_loss": {
+      "type": "max_of",
+      "components": [
+
+        {
+          "id": "atr_stop",
+          "type": "atr_offset",
+          "timeframe": "m15",
+          "length": 14,
+          "multiplier": 1.0,
+          "direction": "below_entry"
+        },
+
+        {
+          "id": "swing_low_stop",
+          "type": "lowest_low",
+          "timeframe": "m15",
+          "lookback": 20
+        },
+
+        {
+          "id": "h1_ema50_offset_stop",
+          "type": "ema_offset",
+          "timeframe": "h1",
+          "ema_length": 50,
+          "atr_length": 14,
+          "atr_multiplier": 0.3,
+          "direction": "below"
+        }
+
+      ]
+    },
+
+    "take_profit": {
+      "type": "risk_reward",
+      "ratio": 3.0
+    }
+  },
+
+  "execution": {
+    "cooldown": {
+      "bars": 5,
+      "timeframe": "m15",
+      "scope": "per_symbol"
+    },
+    "no_entry_after": "15:30",
+    "force_exit_time": "15:45",
+    "timezone": "America/New_York"
+  },
+
+  "costs": {
+    "commission_per_round_trip": 10.0,
+    "tax_rate": 0.25,
+    "tax_model": "monthly_net"
+  }
+}

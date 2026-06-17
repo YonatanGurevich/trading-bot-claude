@@ -1,0 +1,88 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# Trading Bot — Configuration File
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# IB Gateway connection settings
+# Paper trading port : 4002
+# Live trading port  : 4001
+# ─────────────────────────────────────────────────────────────────────────────
+
+ibkr:
+  host: "127.0.0.1"
+  port: 4002                    # 4002 = IB Gateway paper, 4001 = IB Gateway live  ← DO NOT USE LIVE YET
+  client_id: 1                  # Unique client ID per running instance
+  account: "DUXXXXXXX"          # Your paper account number (shown in TWS title bar)
+
+# ─── Backtest Settings ───────────────────────────────────────────────────────
+backtest:
+  # IBKR limits historical data requests: ~60 per 10 min window.
+  # 15s delay between requests keeps us comfortably under the limit.
+  request_delay_seconds: 15
+
+  # Maximum tickers to process (lower = faster for quick testing)
+  max_tickers: 30
+
+  # Disk cache for historical bar data (Parquet files).
+  # Bars are stored by ticker / bar-size / calendar period so that data
+  # fetched once is never re-requested from IBKR.  This makes multi-year
+  # backtests practical: first run is slow, every subsequent run is instant
+  # for already-cached periods.
+  #
+  # Set to null (or remove) to disable caching and always fetch from IBKR.
+  bar_cache_dir: "data/bar_cache"
+
+# ─── Market Scanner Filters ──────────────────────────────────────────────────
+scanner:
+  min_avg_volume: 1000000       # Minimum 20-day average daily volume
+  min_price: 5.00               # Minimum last closing price ($)
+  min_market_cap_billions: 2.0  # Minimum market cap in billions USD ($2B+)
+  sma_short: 50                 # Short SMA period
+  sma_long: 200                 # Long SMA period
+  lookback_days: 250            # Daily bars to fetch (must be >= sma_long + buffer)
+
+# ─── Strategy Parameters ─────────────────────────────────────────────────────
+strategy:
+  min_uptrend_candles: 5        # Minimum consecutive green candles with higher highs
+  max_pullback_pct: 0.35        # Maximum pullback as fraction of uptrend range (35%)
+  risk_reward_ratio: 1.5        # Take-profit = entry + ratio * risk  (1:1.5 R:R)
+  stop_loss_buffer: 0.03        # $ buffer below reversal candle low for SL
+
+# ─── Risk Management ────────────────────────────────────────────────────────
+risk:
+  # Halt all new entries if daily portfolio P&L drops below this threshold.
+  # Existing positions (SL/TP brackets) remain active; only new entries are
+  # blocked.  The limit resets automatically at the start of each trading day.
+  daily_loss_limit_pct: 3.0     # -3% daily drawdown kill-switch
+
+# ─── Swing-Trade Scanner ─────────────────────────────────────────────────────
+#
+# Read-only scanner that detects multi-day swing-trade chart patterns on
+# daily bars.  Does NOT place orders — outputs setup candidates with
+# proposed entry / stop / target levels.  See src/scanner/ and
+# run_swing_scanner.py.
+swing_scanner:
+  # Cup-and-handle parameters.  All thresholds are tunable so the scanner
+  # can be tightened or loosened without code changes.  Bar-count thresholds
+  # below are interpreted in whatever ``bar_timeframe`` is selected — i.e.
+  # ``cup_lookback_bars: 120`` means "120 bars on the chosen timeframe",
+  # not 120 calendar days.
+  cup_handle:
+    bar_timeframe:             "1 day"   # IBKR bar-size: "1 day" / "1 hour" / "15 mins" / "5 mins"
+    cup_lookback_bars:         120    # Max bars scanned for the cup
+    min_cup_duration_bars:     15     # Min bars from left rim to cup bottom (and bottom to right rim)
+    min_cup_depth_pct:         0.08   # Cup bottom must sit ≥ 8 % below left rim
+    rim_proximity_pct:         0.03   # Right rim & current close must be within 3 % of left rim
+    handle_min_bars:           3      # Min handle duration (in bars)
+    handle_max_bars:           20     # Max handle duration (in bars)
+    handle_tightness_max:      0.04   # (handle_high - handle_low) / close < 4 %
+    handle_slope_max:          0.0    # Handle close-regression slope must be ≤ 0 (no upward drift)
+    volume_contraction_ratio:  1.0    # Last-3-bars avg volume < cup avg × this ratio
+    ema_support_period:        20     # EMA length used as handle floor (20-period default)
+    min_bars_required:         150    # Minimum bars needed to even attempt detection
+  output_dir:   "data/schemes/swing_scanner/results"
+  progress_file: "logs/swing_scanner_progress.json"
+
+# ─── Logging ─────────────────────────────────────────────────────────────────
+logging:
+  log_dir: "logs"
+  level: "INFO"                 # DEBUG | INFO | WARNING | ERROR

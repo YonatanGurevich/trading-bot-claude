@@ -1,0 +1,27 @@
+# ─── Official IBKR Python API ────────────────────────────────────────────────
+# Install with: pip install ibapi
+# If that fails, download manually from:
+#   https://github.com/InteractiveBrokers/tws-api  (TWS API → source/pythonclient)
+#   then: cd source/pythonclient && python setup.py install
+ibapi>=9.81.1
+
+# ─── Data & Analysis ─────────────────────────────────────────────────────────
+pandas>=2.0.0
+numpy>=1.24.0
+# pandas-ta requires Python >=3.12 (0.4.x series).
+# Run:  pyenv local 3.12.11  then  ./setup.sh  to get a compatible venv.
+pandas-ta>=0.4.0b0
+pyarrow>=14.0.0         # Parquet support for bar_cache disk storage
+
+# ─── Configuration & Utilities ───────────────────────────────────────────────
+PyYAML>=6.0             # config.yaml parsing
+tqdm>=4.65.0            # Progress bars
+python-dotenv>=1.0.0    # Load .env file for DISCORD_WEBHOOK_URL and other secrets
+
+# ─── Dashboard ───────────────────────────────────────────────────────────────
+streamlit>=1.35.0       # dashboard.py interactive web UI
+plotly>=5.20.0          # Interactive charts for the dashboard
+
+# ─── Testing ─────────────────────────────────────────────────────────────────
+pytest>=8.0.0           # Test runner
+pytest-mock>=3.12.0     # Convenient mock fixtures (optional; unittest.mock used directly)

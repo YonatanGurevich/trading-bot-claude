@@ -1,0 +1,62 @@
+# ─── Python ──────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+*.whl
+
+# ─── Virtual environment ─────────────────────────────────────────────────────
+.venv/
+venv/
+env/
+
+# ─── Live session logs (large, in-dev) ───────────────────────────────────────
+logs/
+
+# ─── Bar cache (large Parquet files; rebuilt automatically from IBKR) ─────────
+data/bar_cache/
+
+# ─── Run outputs (regenerated locally; keep the repo clean) ──────────────────
+data/backtest-results/
+data/simulation-results/
+data/live-logs/
+data/schemes/scanner/scanner_results/
+data/schemes/swing_scanner/results/
+
+# ─── Configuration (may contain credentials / personal settings) ─────────────
+# Keep config.yaml tracked but ignore any local overrides
+config.local.yaml
+*.secret.yaml
+
+# ─── Environment secrets (Discord webhook, API keys) ─────────────────────────
+.env
+
+# ─── macOS ───────────────────────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# ─── IDE / editor ────────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ─── pytest / coverage ───────────────────────────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+# ─── Jupyter ─────────────────────────────────────────────────────────────────
+.ipynb_checkpoints/
+*.ipynb
+
+# ─── pyenv ───────────────────────────────────────────────────────────────────
+.python-version

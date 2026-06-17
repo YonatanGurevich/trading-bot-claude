@@ -1,0 +1,51 @@
+{
+  "_notes": {
+    "timeframe": "IBKR bar-size string passed to PatternDetectorBase. Valid values: '1 day' | '1 hour' | '15 mins' | '5 mins'. Must match a timeframe supported by IndicatorPrecomputer and BarCache.",
+    "enabled":   "Per-pattern toggle. Defaults to true if omitted. Disabled patterns are skipped at construction (not built, not evaluated). At least one pattern in the list must be enabled."
+  },
+  "name": "swing_pattern_engine_v1",
+  "description": "Example PatternEngine config: cup-and-handle and bull-flag on daily bars.",
+  "direction": "long",
+  "patterns": [
+    {
+      "type": "cup_and_handle",
+      "timeframe": "1 day",
+      "enabled": true,
+      "config": {
+        "cup_lookback_bars": 120,
+        "min_cup_duration_bars": 15,
+        "min_cup_depth_pct": 0.08,
+        "rim_proximity_pct": 0.03,
+        "handle_min_bars": 3,
+        "handle_max_bars": 20,
+        "handle_tightness_max": 0.04,
+        "handle_slope_max": 0.0,
+        "volume_contraction_ratio": 1.0,
+        "ema_support_period": 20,
+        "min_bars_required": 150
+      }
+    },
+    {
+      "type": "bull_flag",
+      "timeframe": "5 mins",
+      "enabled": false,
+      "config": {
+        "flagpole_min_bars": 5,
+        "flagpole_max_bars": 15,
+        "min_flagpole_gain_pct": 0.05,
+        "flagpole_min_green_ratio": 0.60,
+        "flag_min_bars": 5,
+        "flag_max_bars": 20,
+        "flag_min_retrace_pct": 0.20,
+        "flag_max_retrace_pct": 0.50,
+        "flag_max_slope": 0.0,
+        "flag_parallelism_tol": 0.50,
+        "volume_contraction_ratio": 1.0,
+        "min_bars_required": 60
+      }
+    }
+  ],
+  "execution": {
+    "cooldown_bars": 5
+  }
+}

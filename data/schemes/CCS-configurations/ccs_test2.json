@@ -1,0 +1,238 @@
+{
+  "name": "CCS_baseline_long",
+  "meta": {
+    "version": "1.0",
+    "description": "Conviction Cascade Strategy — Long-only baseline with all layers enabled and all conditions required."
+  },
+  "direction": "long",
+  "timeframes": {
+    "daily": "1d",
+    "h1": "1h",
+    "m15": "15m",
+    "m5": "5m"
+  },
+  "layers": [
+    {
+      "name": "macro_trend_filter",
+      "enabled": true,
+      "timeframe": "daily",
+      "required": 2,
+      "conditions": [
+        {
+          "id": "price_gt_200ema",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "close" },
+          "rhs": { "indicator": "ema", "length": 200 },
+          "operator": ">",
+          "required": true
+        },
+        {
+          "id": "55ema_slope_up",
+          "type": "indicator_compare_offset",
+          "lhs": { "indicator": "ema", "length": 55, "offset": 0 },
+          "rhs": { "indicator": "ema", "length": 55, "offset": 5 },
+          "operator": ">",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "intermediate_structure",
+      "enabled": true,
+      "timeframe": "h1",
+      "required": 2,
+      "conditions": [
+        {
+          "id": "price_gt_21ema",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "close" },
+          "rhs": { "indicator": "ema", "length": 21 },
+          "operator": ">",
+          "required": true
+        },
+        {
+          "id": "macd_hist_positive",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "macd_hist" },
+          "rhs": { "value": 0 },
+          "operator": ">",
+          "required": true
+        },
+        {
+          "id": "macd_hist_increasing",
+          "type": "indicator_delta",
+          "indicator": { "indicator": "macd_hist" },
+          "current_offset": 0,
+          "past_offset": 1,
+          "operator": ">",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "momentum_setup",
+      "enabled": true,
+      "timeframe": "m15",
+      "required": 2,
+      "conditions": [
+        {
+          "id": "rsi_gt_50",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "rsi", "length": 14 },
+          "rhs": { "value": 50 },
+          "operator": ">",
+          "required": true
+        },
+        {
+          "id": "rsi_rising",
+          "type": "indicator_delta",
+          "indicator": { "indicator": "rsi", "length": 14 },
+          "current_offset": 0,
+          "past_offset": 1,
+          "operator": ">",
+          "required": true
+        },
+        {
+          "id": "9ema_gt_21ema",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "ema", "length": 9 },
+          "rhs": { "indicator": "ema", "length": 21 },
+          "operator": ">",
+          "required": true
+        },
+        {
+          "id": "rsi_not_overbought",
+          "type": "indicator_range",
+          "indicator": { "indicator": "rsi", "length": 14 },
+          "min": 0,
+          "max": 75,
+          "inclusive": true,
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "volatility_contraction",
+      "enabled": false,
+      "timeframe": "m5",
+      "required": 1,
+      "conditions": [
+        {
+          "id": "bb_squeeze",
+          "type": "bollinger_squeeze",
+          "bb_length": 20,
+          "bb_std": 2.0,
+          "bandwidth_sma_length": 20,
+          "threshold": 0.5,
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "candle_trigger",
+      "enabled": true,
+      "timeframe": "m5",
+      "required": 2,
+      "conditions": [
+        {
+          "id": "bullish_candle_body",
+          "type": "candle_pattern",
+          "direction": "bullish",
+          "min_body_ratio": 0.6,
+          "required": true
+        },
+        {
+          "id": "close_above_9ema",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "close" },
+          "rhs": { "indicator": "ema", "length": 9 },
+          "operator": ">",
+          "required": true
+        },
+        {
+          "id": "close_above_prev2_highs",
+          "type": "price_above_previous_n_highs",
+          "field": "close",
+          "lookback": 2,
+          "operator": ">",
+          "required": false
+        }
+      ]
+    },
+    {
+      "name": "volume_confluence",
+      "enabled": true,
+      "timeframe": "m5",
+      "required": 2,
+      "conditions": [
+        {
+          "id": "volume_surge",
+          "type": "indicator_compare",
+          "lhs": { "indicator": "volume" },
+          "rhs": { "indicator": "sma", "length": 20, "source": "volume", "multiplier": 1.8 },
+          "operator": ">",
+          "required": true
+        },
+        {
+          "id": "stoch_cross_up",
+          "type": "stochastic_crossover",
+          "k_period": 14,
+          "d_period": 3,
+          "smooth_k": 3,
+          "cross_direction": "above",
+          "k_threshold": 80,
+          "k_threshold_op": "<",
+          "required": true
+        },
+        {
+          "id": "price_above_vwap",
+          "type": "vwap_compare",
+          "lhs": { "indicator": "close" },
+          "operator": ">",
+          "required": true
+        }
+      ]
+    }
+  ],
+  "entry": {
+    "type": "close_plus_slippage",
+    "slippage": 0.02
+  },
+  "risk": {
+    "stop_loss": {
+      "type": "max_of",
+      "components": [
+        {
+          "type": "trigger_low_atr",
+          "timeframe": "m5",
+          "length": 14,
+          "multiplier": 0.5
+        },
+        {
+          "type": "lowest_low",
+          "timeframe": "m5",
+          "lookback": 10
+        }
+      ]
+    },
+    "take_profit": {
+      "type": "risk_reward",
+      "ratio": 3.0
+    }
+  },
+  "filters": {
+    "atr_pct_limit": 0.02
+  },
+  "emergency_exit": {
+    "timeframe": "h1",
+    "indicator": "ema",
+    "length": 21,
+    "condition": "price_below"
+  },
+  "execution": {
+    "cooldown_bars": 15,
+    "no_entry_after": "15:30",
+    "force_exit_time": "15:45",
+    "timezone": "America/New_York"
+  }
+}
