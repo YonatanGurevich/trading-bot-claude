@@ -1,6 +1,38 @@
-# IBKR Trading Bot & Backtester
+# 📈 IBKR Trading Bot & Backtester
 
-A modular, production-quality algorithmic trading system built in Python using the official Interactive Brokers API (`ibapi`). The system supports both **backtesting** (historical bar replay) and **live paper trading** (real-time bar streaming with real bracket orders placed in a paper account), with a full **Streamlit web UI** for running and monitoring simulations.
+> A modular, production-grade algorithmic day-trading system in Python — a bar-by-bar
+> backtest engine, a live paper-trading runner, a suite of pluggable strategies, and a
+> Streamlit control panel — built end-to-end on the official Interactive Brokers API.
+
+<p align="center">
+  <img src="docs/img/dashboard.png" alt="Streamlit control panel — analytics dashboard" width="85%">
+</p>
+
+![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green)
+![Tests](https://img.shields.io/badge/tests-pytest-0A9EDC)
+![Built with Claude](https://img.shields.io/badge/built%20with-Claude-D97757)
+
+**How it works:** market bars (historical replay or a real-time stream) flow through a
+multi-timeframe confluence engine — Daily macro bias + 1-Hour confirmation + 15-minute
+trigger + a SPY market gate — which sizes positions at a fixed 0.5% risk and places 1:3
+bracket orders (limit entry + stop-loss + take-profit) into an IBKR **paper** account.
+A disk-cached data layer, web UI, parameter sweeps, and trade analytics round it out.
+
+> ⚠️ **Disclaimer:** Educational / research project. Paper-trading only — not financial
+> advice, and not configured for real-money use.
+
+---
+
+## What This Demonstrates
+
+- **Modular, layered architecture** — clear separation of `core` (models, caching, logging), `data` (feeds, bar builders), `strategy` (pluggable engines behind a common ABC), `execution` (IBKR connector, live trader, risk), `backtest`, and `ui`.
+- **Real broker-API integration** — built directly on the official `ibapi` `EWrapper`/`EClient` event model (no wrapper libraries), including live bracket-order placement and an end-of-day flatten.
+- **Multi-timeframe data pipeline** — Daily + 1-Hour + 15-minute + SPY bars aligned and fed bar-by-bar, with full-series indicator precomputation.
+- **Disk-cached data layer** — a Parquet bar cache keyed by ticker/timeframe/year, so multi-year backtests are instant after the first run.
+- **Config-driven strategies** — JSON-defined cascade (CCS) and chart-pattern engines, all selectable through a single `--strategy` flag.
+- **Realistic execution & risk modeling** — fixed-fractional position sizing, 1:3 R:R brackets, portfolio constraints, a daily-loss kill-switch, and commission/tax-aware analytics.
+- **Tested** — unit and regression suites under `tests/`, run with `pytest`.
 
 ---
 
@@ -33,7 +65,7 @@ A modular, production-quality algorithmic trading system built in Python using t
 ┌─────────────────────────────────────────────────────────────────┐
 │  BACKTESTING                                                    │
 │                                                                 │
-│  ui.py (Streamlit)  OR  run_backtest.py / run_sweep.py (CLI)   │
+│  ui/control_panel.py (Streamlit)  OR  run_*.py (CLI)            │
 │    └─ Backtester                                                │
 │         ├─ MarketScanner           → fixed universe of tickers  │
 │         ├─ HistoricalBarFeed       → 3–4 timeframes per ticker  │
@@ -71,6 +103,9 @@ analyze_trades.py         → CLI analytics tool for any trades TSV
 ---
 
 ## Project Structure
+
+<details>
+<summary><b>Full directory tree</b></summary>
 
 ```
 trading-bot-claude/
@@ -161,6 +196,8 @@ trading-bot-claude/
     └── sim_progress.json                      # Simulation progress state (polled by web UI)
 ```
 
+</details>
+
 ---
 
 ## Quick Start
@@ -170,23 +207,11 @@ trading-bot-claude/
 - Python 3.12+
 - `pyenv` for version management (recommended)
 - TWS or IB Gateway running in **paper trading mode** with API enabled
-- [`git-lfs`](https://git-lfs.com) — used to store `data/bar_cache/` Parquet files in the repo
-
-**Install git-lfs (one-time, before cloning):**
-```bash
-# macOS
-brew install git-lfs
-
-# Ubuntu / Debian
-sudo apt install git-lfs
-```
 
 ```bash
-# 1. Clone and initialise LFS
+# 1. Clone the repository
 git clone <repo-url>
 cd trading-bot-claude
-git lfs install
-git lfs pull
 
 # 2. Pin Python version and create the virtual environment
 pyenv install 3.12.11
@@ -216,7 +241,7 @@ python run_backtest.py --start-date 20250101 --end-date 20250228 --symbols AAPL 
 python run_live.py
 ```
 
-> **git-lfs is optional.** If not installed, the `data/bar_cache/` Parquet files won't be shared via git. The backtester and live trader will rebuild the cache by fetching from IBKR on first use.
+> **Note on the bar cache.** The `data/bar_cache/` Parquet files are not stored in the repo. The backtester and live trader rebuild the cache automatically by fetching from IBKR on first use — the first run for a given ticker/timeframe is slower, every subsequent run is instant.
 
 ---
 
@@ -747,7 +772,9 @@ When `--strategy all` is used, the four hardcoded strategies run in parallel. `c
 
 ---
 
-### Strategy 1 — Extreme Bullish Confluence (`confluence`)
+<details>
+<summary><b>Strategy 1 — Extreme Bullish Confluence (<code>confluence</code>)</b></summary>
+
 
 An entry signal requires bullish agreement across all four layers.
 
@@ -805,7 +832,11 @@ An entry signal requires bullish agreement across all four layers.
 
 ---
 
-### Strategy 2 — Extreme Bearish Confluence (`bearish`)
+</details>
+
+<details>
+<summary><b>Strategy 2 — Extreme Bearish Confluence (<code>bearish</code>)</b></summary>
+
 
 The symmetric counterpart to Strategy 1. Requires bearish agreement across the same four layers.
 
@@ -863,7 +894,11 @@ The symmetric counterpart to Strategy 1. Requires bearish agreement across the s
 
 ---
 
-### Strategy 3 — Higher Lows Consolidation Breakout (`bullish_consolidation`)
+</details>
+
+<details>
+<summary><b>Strategy 3 — Higher Lows Consolidation Breakout (<code>bullish_consolidation</code>)</b></summary>
+
 
 Identifies stocks in a sideways consolidation that are forming higher lows (bullish pressure building beneath the surface), then enters on a breakout above the consolidation range.
 
@@ -918,7 +953,11 @@ Identifies stocks in a sideways consolidation that are forming higher lows (bull
 
 ---
 
-### Strategy 4 — Lower Highs Consolidation Breakdown (`bearish_consolidation`)
+</details>
+
+<details>
+<summary><b>Strategy 4 — Lower Highs Consolidation Breakdown (<code>bearish_consolidation</code>)</b></summary>
+
 
 The symmetric mirror of Strategy 3. Identifies stocks forming lower highs within a consolidation, then enters on a breakdown below the consolidation range.
 
@@ -973,7 +1012,11 @@ The symmetric mirror of Strategy 3. Identifies stocks forming lower highs within
 
 ---
 
-### Strategy 5 — Extreme Bullish Confluence 5m Trigger (`confluence_5m`)
+</details>
+
+<details>
+<summary><b>Strategy 5 — Extreme Bullish Confluence 5m Trigger (<code>confluence_5m</code>)</b></summary>
+
 
 Identical to Strategy 1 (Extreme Bullish Confluence) in every respect except the final trigger layer, which fires on a **5-minute** bar instead of a 15-minute bar. Layers 1–3 (daily bias, SPY filter, 1H confirmation) and all trade parameter rules are unchanged.
 
@@ -985,7 +1028,11 @@ python run_backtest.py --strategy confluence_5m --start-date 20250101 --end-date
 
 ---
 
-### Strategy 6 — Conviction Cascade Strategy (`CCS`)
+</details>
+
+<details>
+<summary><b>Strategy 6 — Conviction Cascade Strategy (<code>CCS</code>)</b></summary>
+
 
 A fully config-driven strategy engine that evaluates a **6-layer cascade on every closed 5-minute bar**. CCS uses a four-timeframe architecture — Daily / 1H / 15m / 5m — where 15m bars feed the momentum-setup layers and 5m is the precision trigger.
 
@@ -1026,6 +1073,8 @@ python run_backtest.py --strategy CCS \
 
 ---
 
+</details>
+
 ## Position Sizing & Risk Rules
 
 All strategies share the same sizing logic:
@@ -1056,6 +1105,9 @@ Portfolio-level constraints:
 ---
 
 ## Output & Logs
+
+<details>
+<summary><b>Log &amp; output file formats</b></summary>
 
 ### Timestamp Conventions
 
@@ -1135,6 +1187,8 @@ Activated with `--log-trading-decisions` (available in both `run_backtest.py` an
 Written by `ProgressReporter` during backtests launched from the web UI. Contains phase, current step, fraction complete, and day-within-month detail. Polled every ~0.8 s by `ui/control_panel.py` to drive the live progress bars. Automatically cleared at the start of each new simulation.
 
 ---
+
+</details>
 
 ## Test Suite
 
