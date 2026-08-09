@@ -16,10 +16,27 @@ What it does
 
 Reference data
 --------------
-The fixture was produced on 2026-04-11 with:
+The fixture was produced on 2026-08-09 with:
     python run_backtest.py --start-date 20230101 --end-date 20240101
         --symbols COIN TSLA SHOP MSFT AFRM NVDA AAPL AMZN NOW CRWD HOOD GOOG
         --risk-pct 0.5 --strategy confluence
+
+Changes since 2026-04-21 fixture:
+  - ⚠ Daily-bar look-ahead removed from the backtest harness (2026-08-09).
+    Daily and SPY-daily bars are date-stamped at UTC midnight, which converts
+    to 19:00 ET on the PREVIOUS calendar day.  The flush gate compared that
+    ET timestamp against the current intraday bar, so session D's daily bar —
+    close, high and low included — reached the engines BEFORE session D's
+    first intraday bar.  The confluence daily-bias layer (close > SMA200,
+    EMA50 rising, RSI > 50, MACDh > 0, OBV rising) and the SPY market gate
+    both read that bar via ``df.iloc[-1]``, i.e. they were scoring the
+    session using the session's own outcome.  Live cannot do this — the daily
+    bar does not exist until 16:00 ET.  Flushing is now gated on the session
+    date: an engine trading session D sees daily bars for sessions ≤ D-1 only.
+    Effect: trade count 727 → 696 and net P&L **+$46,959.32 → -$10,337.60**.
+    The entire reported 2023 profit was an artifact of the look-ahead.  This
+    baseline moved because the old numbers were wrong; the fix was not tuned
+    to preserve them.
 
 Changes since 2026-04-20 fixture:
   - TWS 1H alignment adopted in backtest and live (2026-04-21).  1H bars are
@@ -53,10 +70,10 @@ Changes since original fixture (2026-03-23):
     for bullish confluence in live mode; backtest was already 4/7).
 
 Expected results (from fixtures/mag7_2023_confluence_reference.tsv):
-    Total exit trades : 727
-    Net P&L           : +$46,959.32
-    Per-ticker trades : AAPL=86 AFRM=75 AMZN=72 COIN=83 CRWD=61 GOOG=64
-                        MSFT=72 NOW=76 NVDA=35 SHOP=57 TSLA=46
+    Total exit trades : 696
+    Net P&L           : -$10,337.60
+    Per-ticker trades : AAPL=84 AFRM=72 AMZN=62 COIN=73 CRWD=59 GOOG=54
+                        MSFT=73 NOW=74 NVDA=34 SHOP=58 TSLA=53
                         (HOOD=0 — no signals fired for this ticker in 2023)
 
 Mark
@@ -110,35 +127,43 @@ _NET_PNL_TOLERANCE = 1.00
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Reference expectations (derived from fixtures/mag7_2023_confluence_reference.tsv)
-# Updated 2026-04-21: TWS 1H alignment adopted in backtest + live.  1H bars
+# Updated 2026-08-09: daily-bar look-ahead removed from the backtest harness.
+# Daily / SPY-daily bars are stamped at UTC midnight → 19:00 ET the previous
+# calendar day, so the old flush gate delivered session D's daily bar before
+# session D's intraday bars and the daily-bias + SPY layers scored the session
+# using its own close.  Flushing is now gated on the session date (sessions
+# ≤ D-1 only), matching what live can see.  Effect: trade count 727 → 696 and
+# net P&L +$46,959.32 → -$10,337.60 — the 2023 "profit" was the look-ahead.
+#
+# Prior update 2026-04-21: TWS 1H alignment adopted in backtest + live.  1H bars
 # are now aggregated from 15m with IBKR's RTH convention (first bar 09:30–10:00
 # is 30m, subsequent top-of-hour: 10:00, 11:00, ..., 15:00) and flushed AFTER
 # 15m evaluation to mirror the live bar_orchestrator queue order (no look-ahead).
 # Backtest previously used clock-aligned 1H cache bars flushed before 15m;
 # live previously used session-aligned H1Accumulator (10:30, 11:30, ...).
 # Effect: different 1H boundaries produce different signals; trade count
-# shifts from 722 → 727 and net P&L from +$98,837.96 → +$46,959.32.
+# shifted from 722 → 727 and net P&L from +$98,837.96 → +$46,959.32.
 #
 # Prior update 2026-04-20: post-close cooldown-reset removed from backtester
 # — same-bar re-entries eliminated; trade count was 781 → 722 at that time.
 # ─────────────────────────────────────────────────────────────────────────────
 
-_EXPECTED_TOTAL_EXITS = 727
-_EXPECTED_NET_PNL     = 46_959.32
+_EXPECTED_TOTAL_EXITS = 696
+_EXPECTED_NET_PNL     = -10_337.60
 
 # Per-ticker exit counts (HOOD omitted — 0 signals fired in 2023)
 _EXPECTED_TICKER_COUNTS: dict[str, int] = {
-    "AAPL": 86,
-    "AFRM": 75,
-    "AMZN": 72,
-    "COIN": 83,
-    "CRWD": 61,
-    "GOOG": 64,
-    "MSFT": 72,
-    "NOW":  76,
-    "NVDA": 35,
-    "SHOP": 57,
-    "TSLA": 46,
+    "AAPL": 84,
+    "AFRM": 72,
+    "AMZN": 62,
+    "COIN": 73,
+    "CRWD": 59,
+    "GOOG": 54,
+    "MSFT": 73,
+    "NOW":  74,
+    "NVDA": 34,
+    "SHOP": 58,
+    "TSLA": 53,
 }
 
 

@@ -12,6 +12,20 @@ Prerequisite:
     Run tests/regression/fixtures/generate_fixtures.py once (with TWS running)
     to produce the JSON fixture files that this suite reads.
 
+Baseline history
+----------------
+2026-08-09 — daily-bar look-ahead removed from the backtest harness.  Daily
+    (and SPY-daily) bars are stamped at UTC midnight, which converts to 19:00
+    ET on the PREVIOUS calendar day, so the old ``daily_et <= bar_et`` flush
+    gate handed engines session D's daily bar — close included — before
+    session D's first intraday bar.  The daily-bias and SPY market-gate layers
+    were therefore reading today's outcome while deciding today's trades.
+    Flushing is now gated on the session date (only sessions ≤ D-1 visible).
+    Effect on this fixture: **2 trades / net -$83.08 → 1 trade / net -$98.92**.
+    The trade that disappeared was a winner the daily gate only admitted
+    because it already knew how the session closed.  The baseline moved
+    because the old numbers were wrong, not because the fix was tuned.
+
 STEP4 configuration:
     engine_kwargs   = {min_daily_score=4, min_1h_score=4, min_15m_score=4, min_spy_score=3}
     portfolio_value = $100,000
