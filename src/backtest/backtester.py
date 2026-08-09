@@ -27,6 +27,21 @@ Timeframe alignment note:
   midnight UTC.  We convert all timestamps to Eastern time before any
   chronological comparison.
 
+Daily-bar look-ahead defence (see ``_daily_sessions``):
+  A daily bar's naive-UTC midnight stamp converts to 19:00 ET on the PREVIOUS
+  calendar day, so a naive ``daily_et <= intraday_et`` flush gate hands the
+  engines session D's daily bar — including its close, high and low — before
+  session D's first intraday bar.  Live trading cannot see that bar until
+  16:00 ET, so the backtest would be trading on information that does not
+  exist yet.  Every daily / SPY-daily / VIX flush loop below therefore gates
+  on the *session date* instead:
+
+      flush daily bar for session S  ⟺  S < session date of the current bar
+
+  i.e. an engine deciding a trade during session D can only ever see daily
+  bars for sessions ≤ D-1.  Intraday (15m / 5m / 1H) flushing is unchanged —
+  those timestamps are already true bar-close-ordered.
+
 Position resolution rules (when both SL and TP fall within one bar's range):
   • Bar opens at or below SL              → gap-down SL hit at open
   • Bar opens at or above TP              → gap-up  TP hit at open
@@ -96,6 +111,7 @@ _5M_WARMUP_DAYS:    int = 7     # calendar days; ≥ 40 5m bars needed (MACD war
 # SPY ticker used for the market-wide bias filter
 _SPY_TICKER: str = "SPY"
 
+
 # VIX index — loaded alongside SPY for volatility-regime analytics
 _VIX_SYMBOL: str = "VIX"
 
@@ -136,6 +152,59 @@ _SECTOR_MAP: Dict[str, str] = {
 _NO_ENTRY_BEFORE      = dtime(10, 30)   # 10:30 ET — first valid entry bar opens at 10:30
 _NO_ENTRY_AT_OR_AFTER = dtime(15, 30)   # 15:30 ET — last bar that may trigger entry is 15:15
 _FORCE_CLOSE_AT       = dtime(15, 45)   # 15:45 ET — force EOD close at this bar's open
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Session-date helpers — the daily-bar look-ahead defence
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _daily_sessions(bars: List[Bar]) -> List[date]:
+    """
+    Return the session date of each *daily* bar, in the same order.
+
+    Daily bars are date-stamped at naive-UTC midnight, so the date part of
+    the timestamp already IS the session — it must NOT be converted to ET
+    (that would shift it back to the previous calendar day, which is exactly
+    the bug this helper exists to prevent).
+
+    Args:
+        bars: Daily bars in chronological order.
+
+    Returns:
+        One :class:`datetime.date` per input bar.
+    """
+    return [b.timestamp.date() for b in bars]
+
+
+def _session_gap_pct(bars: List[Bar], flushed: int, session: date) -> str:
+    """
+    Percent gap between *session*'s open and the prior session's close.
+
+    The entry-context analytics used to read this off the most recently
+    flushed daily bar.  Now that flushing stops at session D-1, the current
+    session's daily bar is the first UNflushed one — ``bars[flushed]``.  Only
+    its ``open`` is read, which is public information at 09:30 ET, so this
+    stays free of look-ahead while preserving the field's meaning.
+
+    Args:
+        bars:    Full daily bar list for the symbol, chronological.
+        flushed: Number of daily bars already flushed to the engines, i.e.
+                 the index of the current session's bar (if it exists).
+        session: The ET session the entry occurred in.
+
+    Returns:
+        Formatted percentage (e.g. ``"-1.23"``), or ``""`` when the gap
+        cannot be computed (no prior bar, or no daily bar for *session*).
+    """
+    if flushed < 1 or flushed >= len(bars):
+        return ""
+    today = bars[flushed]
+    if today.timestamp.date() != session:
+        return ""
+    prev_close = bars[flushed - 1].close
+    if prev_close == 0:
+        return ""
+    return f"{((today.open - prev_close) / prev_close) * 100:.2f}"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -364,9 +433,11 @@ class Backtester:
 
         Alignment:
           The 15m bars drive the simulation clock.  Before each 15m bar is
-          processed, any daily/1H bars with a timestamp ≤ the 15m bar's
-          timestamp are flushed into the engine first, maintaining chronological
-          order across all three timeframes.
+          processed, any 1H bars that have already closed are flushed into
+          the engine, maintaining chronological order across timeframes.
+          Daily bars are flushed on a *session* gate rather than a timestamp
+          gate — only sessions strictly before the current bar's session are
+          visible (see the module docstring's look-ahead note).
 
         Returns:
             List of Trade objects (both closed and EXPIRED).
@@ -434,18 +505,25 @@ class Backtester:
         def _to_et(ts: datetime) -> datetime:
             return ts.replace(tzinfo=_UTC).astimezone(_ET)
 
-        bars_daily_et = [_to_et(b.timestamp) for b in bars_daily]
         bars_1h_et    = [_to_et(b.timestamp) for b in bars_1h]
-        bars_spy_et   = [_to_et(b.timestamp) for b in self._spy_daily]
-        bars_vix_et   = [_to_et(b.timestamp) for b in self._vix_daily]
+
+        # Daily / SPY / VIX flushing is gated on the SESSION date, never on the
+        # UTC-midnight timestamp (which converts to 19:00 ET the day BEFORE the
+        # session and would leak the session's own close).  See module docstring.
+        daily_sessions = _daily_sessions(bars_daily)
+        spy_sessions   = _daily_sessions(self._spy_daily)
+        vix_sessions   = _daily_sessions(self._vix_daily)
 
         # ── Main bar loop (15m is the simulation clock) ───────────────────────
         for bar_15m in bars_15m:
             bar_15m_et = _to_et(bar_15m.timestamp)
+            cur_session = bar_15m_et.date()
             _td_log_bar(ticker, "15m", bar_15m)
 
-            # Flush all daily bars whose session ended at or before this 15m bar
-            while daily_idx < len(bars_daily) and bars_daily_et[daily_idx] <= bar_15m_et:
+            # Flush daily bars for sessions STRICTLY BEFORE this bar's session.
+            # Session D's own daily bar only becomes visible on session D+1 —
+            # exactly what live sees, where it does not exist until 16:00 ET.
+            while daily_idx < len(bars_daily) and daily_sessions[daily_idx] < cur_session:
                 _td_log_bar(ticker, "daily", bars_daily[daily_idx])
                 engine.update_daily(bars_daily[daily_idx])
                 daily_idx += 1
@@ -455,14 +533,15 @@ class Backtester:
             # so process_15m evaluates against the PREVIOUS 1H bar and the
             # newly-closed 1H bar only reaches the buffer for the next cycle.
 
-            # Flush SPY daily bars up to the current 15m bar (lazy, same as daily)
-            while spy_idx < len(self._spy_daily) and bars_spy_et[spy_idx] <= bar_15m_et:
+            # Flush SPY daily bars (lazy, same session gate as the ticker's) —
+            # the market gate must not see today's SPY close either.
+            while spy_idx < len(self._spy_daily) and spy_sessions[spy_idx] < cur_session:
                 _td_log_bar("SPY", "spy_daily", self._spy_daily[spy_idx])
                 engine.update_spy_daily(self._spy_daily[spy_idx])
                 spy_idx += 1
 
             # Advance VIX flush pointer (no engine consumption — analytics only)
-            while vix_idx < len(self._vix_daily) and bars_vix_et[vix_idx] <= bar_15m_et:
+            while vix_idx < len(self._vix_daily) and vix_sessions[vix_idx] < cur_session:
                 vix_idx += 1
 
             bar_et_time = bar_15m_et.time()
@@ -538,13 +617,12 @@ class Backtester:
                     )
                     self.trade_logger.log_entry(trade)
 
-        # ── Complete and close progress bars ──────────────────────────────────
-        if _cur_sim_month is not None:
-            _month_pbar.update(1)
-        if _cur_sim_year is not None:
-            _year_pbar.update(1)
-        _year_pbar.close()
-        _month_pbar.close()
+        # NOTE: a vestigial tqdm progress-bar teardown block used to sit here
+        # referencing _cur_sim_month / _cur_sim_year / _month_pbar / _year_pbar.
+        # None of those names has ever been assigned in this file (dead since
+        # the initial commit), so every call raised NameError on the way out.
+        # Progress reporting now lives in simulate_multi_ticker via
+        # ProgressReporter; the block was removed rather than reconstructed.
 
         # ── Safety net: position still open at end of all bars ────────────────
         if position is not None:
@@ -745,7 +823,13 @@ class Backtester:
         keyed by column name (matching _CONTEXT_COLS in trade_logger).
 
         Uses bars that have already been flushed up to the current 15m bar,
-        so indices point one past the most recently consumed bar.
+        so indices point one past the most recently consumed bar.  Because
+        daily flushing stops at the previous session (look-ahead defence),
+        ``bars[idx - 1]`` is the PRIOR session's bar and ``bars[idx]`` is the
+        entry session's.  Return/trend fields are therefore measured as of
+        the prior close — the information set a live decision actually has —
+        while the two GAP fields read only the entry session's *open*, which
+        is public at 09:30 ET (see :func:`_session_gap_pct`).
 
         Args:
             ticker:           Ticker symbol (for sector lookup).
@@ -774,12 +858,12 @@ class Backtester:
         ctx["SECTOR"] = _SECTOR_MAP.get(ticker, "")
 
         # ── SPX (SPY proxy) analytics ────────────────────────────────────────
-        # spy_daily[:spy_idx] are the SPY bars flushed so far.
+        # spy_daily[:spy_idx] are the SPY bars flushed so far (through the
+        # PRIOR session); spy_daily[spy_idx] is the entry session's own bar.
         spy_flushed = spy_idx  # number of SPY daily bars consumed
-        if spy_flushed >= 2:
-            spy_today = spy_daily[spy_flushed - 1]
-            spy_prev  = spy_daily[spy_flushed - 2]
-            ctx["SPX_GAP_PCT"] = _pct(spy_today.open, spy_prev.close)
+        _gap = _session_gap_pct(spy_daily, spy_flushed, entry_et.date())
+        if _gap:
+            ctx["SPX_GAP_PCT"] = _gap
         if spy_flushed >= 6:
             ctx["SPX_5D_PCT"] = _pct(
                 spy_daily[spy_flushed - 1].close,
@@ -799,10 +883,9 @@ class Backtester:
 
         # ── Ticker analytics ─────────────────────────────────────────────────
         td_flushed = ticker_daily_idx
-        if td_flushed >= 2:
-            td_today = ticker_daily[td_flushed - 1]
-            td_prev  = ticker_daily[td_flushed - 2]
-            ctx["TICKER_GAP_PCT"] = _pct(td_today.open, td_prev.close)
+        _tgap = _session_gap_pct(ticker_daily, td_flushed, entry_et.date())
+        if _tgap:
+            ctx["TICKER_GAP_PCT"] = _tgap
         if td_flushed >= 6:
             ctx["TICKER_5D_PCT"] = _pct(
                 ticker_daily[td_flushed - 1].close,
@@ -905,9 +988,12 @@ class Backtester:
         def _to_et(ts: datetime) -> datetime:
             return ts.replace(tzinfo=_UTC).astimezone(_ET)
 
-        bars_daily_et = [_to_et(b.timestamp) for b in bars_daily]
         bars_1h_et    = [_to_et(b.timestamp) for b in bars_1h]
-        bars_spy_et   = [_to_et(b.timestamp) for b in spy_bars]
+
+        # Daily / SPY flushing is gated on the SESSION date — see the module
+        # docstring's look-ahead note.
+        daily_sessions = _daily_sessions(bars_daily)
+        spy_sessions   = _daily_sessions(spy_bars)
 
         daily_idx: int = 0
         h1_idx:    int = 0
@@ -918,11 +1004,12 @@ class Backtester:
         _logged_first_layer = False   # Logged on the first full layer evaluation
 
         for bar_15m in bars_15m:
-            bar_15m_et = _to_et(bar_15m.timestamp)
+            bar_15m_et  = _to_et(bar_15m.timestamp)
+            cur_session = bar_15m_et.date()
 
-            # Flush daily bars up to current 15m timestamp
+            # Flush daily bars for sessions strictly before this bar's session
             while (daily_idx < len(bars_daily) and
-                   bars_daily_et[daily_idx] <= bar_15m_et):
+                   daily_sessions[daily_idx] < cur_session):
                 engine.update_daily(bars_daily[daily_idx])
                 daily_idx += 1
 
@@ -931,9 +1018,9 @@ class Backtester:
             # newly-closed 1H bar, so the 1H bar only reaches the engine
             # for the next 15m cycle.
 
-            # Flush SPY daily bars up to current 15m timestamp (lazy, same as daily)
+            # Flush SPY daily bars (lazy, same session gate as daily)
             while (spy_idx < len(spy_bars) and
-                   bars_spy_et[spy_idx] <= bar_15m_et):
+                   spy_sessions[spy_idx] < cur_session):
                 engine.update_spy_daily(spy_bars[spy_idx])
                 spy_idx += 1
 
@@ -1191,10 +1278,14 @@ class Backtester:
         }
 
         # ── Per-ticker flush indices for daily / 1H bars ──────────────────────
-        daily_idx: Dict[str, int]            = {t: 0 for t in ticker_bars}
-        h1_idx:    Dict[str, int]            = {t: 0 for t in ticker_bars}
-        daily_et:  Dict[str, List[datetime]] = {
-            t: [_to_et(b.timestamp) for b in ticker_bars[t].get("daily", [])]
+        # Daily bars are gated on their SESSION date, not on an ET-converted
+        # timestamp: a naive `daily_et <= bar_et` gate delivers session D's
+        # daily bar (close included) before session D's first intraday bar.
+        # See the module docstring's look-ahead note.
+        daily_idx: Dict[str, int]        = {t: 0 for t in ticker_bars}
+        h1_idx:    Dict[str, int]        = {t: 0 for t in ticker_bars}
+        daily_sessions: Dict[str, List[date]] = {
+            t: _daily_sessions(ticker_bars[t].get("daily", []))
             for t in ticker_bars
         }
         h1_et: Dict[str, List[datetime]] = {
@@ -1203,10 +1294,10 @@ class Backtester:
         }
 
         # ── Shared SPY / VIX flush state ─────────────────────────────────────
-        spy_et  = [_to_et(b.timestamp) for b in spy_bars]
+        spy_sessions = _daily_sessions(spy_bars)
         spy_idx = 0
         _vix_bars = vix_bars or []
-        vix_et  = [_to_et(b.timestamp) for b in _vix_bars]
+        vix_sessions = _daily_sessions(_vix_bars)
         vix_idx = 0
 
         # ── Shared portfolio state ─────────────────────────────────────────────
@@ -1239,6 +1330,7 @@ class Backtester:
         # ── Main simulation loop ──────────────────────────────────────────────
         for bar_et, ticker, bar_15m, timeframe in events:
             _td_log_bar(ticker, timeframe, bar_15m)
+            cur_session = bar_et.date()   # ET trading session of this bar
             _mk = (bar_et.year, bar_et.month)
             if _mk != _cur_month_key:
                 _cur_month_key     = _mk
@@ -1270,9 +1362,11 @@ class Backtester:
             daily_bars = ticker_bars[ticker].get("daily", [])
             h1_bars    = ticker_bars[ticker].get("1h",    [])
 
-            # Flush daily bars for this ticker to ALL engines
+            # Flush daily bars for this ticker to ALL engines — only sessions
+            # STRICTLY BEFORE the current bar's session, so an engine deciding
+            # a trade during session D never sees session D's own daily bar.
             while (daily_idx[ticker] < len(daily_bars) and
-                   daily_et[ticker][daily_idx[ticker]] <= bar_et):
+                   daily_sessions[ticker][daily_idx[ticker]] < cur_session):
                 _td_log_bar(ticker, "daily", daily_bars[daily_idx[ticker]])
                 for eng in engs:
                     eng.update_daily(daily_bars[daily_idx[ticker]])
@@ -1285,8 +1379,10 @@ class Backtester:
             # next cycle.  Mirroring that ordering here keeps backtest and
             # live layer=1h values identical.
 
-            # Flush SPY daily bars to ALL engines across ALL tickers (market-wide)
-            while spy_idx < len(spy_bars) and spy_et[spy_idx] <= bar_et:
+            # Flush SPY daily bars to ALL engines across ALL tickers
+            # (market-wide).  Same session gate — the market bias layer must
+            # not read today's SPY close while today is still trading.
+            while spy_idx < len(spy_bars) and spy_sessions[spy_idx] < cur_session:
                 _td_log_bar("SPY", "spy_daily", spy_bars[spy_idx])
                 for eng_list in ticker_engines.values():
                     for eng in eng_list:
@@ -1294,7 +1390,7 @@ class Backtester:
                 spy_idx += 1
 
             # Advance VIX flush pointer (analytics only — no engine consumption)
-            while vix_idx < len(_vix_bars) and vix_et[vix_idx] <= bar_et:
+            while vix_idx < len(_vix_bars) and vix_sessions[vix_idx] < cur_session:
                 vix_idx += 1
 
             bar_et_time = bar_et.time()
