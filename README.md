@@ -1,6 +1,6 @@
 # 📈 IBKR Trading Bot & Backtester
 
-> A modular, production-grade algorithmic day-trading system in Python — a bar-by-bar
+> A modular algorithmic day-trading system in Python — a bar-by-bar
 > backtest engine, a live paper-trading runner, a suite of pluggable strategies, and a
 > Streamlit control panel — built end-to-end on the official Interactive Brokers API.
 
@@ -22,6 +22,22 @@ A disk-cached data layer, web UI, parameter sweeps, and trade analytics round it
 > ⚠️ **Disclaimer:** Educational / research project. Paper-trading only — not financial
 > advice, and not configured for real-money use.
 
+## Project status: finished and archived
+
+Development ended in August 2026. The repository stays public as a portfolio piece
+and is read-only.
+
+**Known limitations, left unfixed:**
+- On half-day sessions (13:00 ET close) the 15:45 ET exit never happens, so open
+  positions are held overnight, about four days a year.
+- The simulation books no commission; costs are applied afterwards in the
+  analytics dashboard.
+- Entries pay a fixed $0.02 per share of slippage; stops and targets fill exactly
+  at their price (or at the open when the bar gaps through them).
+- IBKR historical bars carry no bid/ask, so spreads are not modelled.
+- Only currently listed tickers can be fetched, so every universe carries
+  survivorship bias.
+
 ---
 
 ## What This Demonstrates
@@ -31,7 +47,7 @@ A disk-cached data layer, web UI, parameter sweeps, and trade analytics round it
 - **Multi-timeframe data pipeline** — Daily + 1-Hour + 15-minute + SPY bars aligned and fed bar-by-bar, with full-series indicator precomputation.
 - **Disk-cached data layer** — a Parquet bar cache keyed by ticker/timeframe/year, so multi-year backtests are instant after the first run.
 - **Config-driven strategies** — JSON-defined cascade (CCS) and chart-pattern engines, all selectable through a single `--strategy` flag.
-- **Realistic execution & risk modeling** — fixed-fractional position sizing, 1:3 R:R brackets, portfolio constraints, a daily-loss kill-switch, and commission/tax-aware analytics.
+- **Execution & risk modeling** — fixed-fractional position sizing, 1:3 R:R brackets, portfolio constraints, a daily-loss kill-switch, and commission/tax-aware analytics.
 - **Tested** — unit and regression suites under `tests/`, run with `pytest`.
 
 ---
@@ -404,6 +420,36 @@ python run_backtest.py --start-date 20250101 --end-date 20250228 \
 - IBKR enforces a 15-second pacing limit between historical data requests. The `BarCache` eliminates repeat fetches — only missing periods hit IBKR.
 - The strategy pre-loads up to **310 days of daily history** before `start-date` to warm up SMA(200) and EMA(50).
 - For date ranges longer than **60 days**, 15m bar requests are auto-split into 58-day chunks (IBKR limitation).
+
+### Daily-bar visibility rule (look-ahead defence)
+
+Daily bars are date-stamped at **naive-UTC midnight**, so `2024-01-03 00:00` is
+the 2024-01-03 session. Converting that stamp to Eastern time yields
+`2024-01-02 19:00 ET` — *the previous calendar day*. A flush gate that compares
+that ET timestamp against the current intraday bar therefore delivers a
+session's own daily bar (close, high and low included) before the session has
+even opened.
+
+The backtester gates daily flushing on the **session date** instead:
+
+> An engine deciding a trade during session **D** can only see daily bars for
+> sessions **≤ D-1**.
+
+This applies to ticker daily bars, SPY daily bars (the market-bias gate) and
+VIX daily bars (entry-context analytics) alike, in all three simulation paths
+(`_backtest_ticker`, `simulate_from_bars`, `simulate_multi_ticker`). It matches
+what live trading can see — today's daily bar does not exist until 16:00 ET.
+
+Consequences worth knowing when reading results:
+- A strategy's daily layer scores session D from the **D-1 close**. This is the
+  correct information set, and it is what `LiveTrader` uses.
+- The `TICKER_GAP_PCT` / `SPX_GAP_PCT` analytics columns read the entry
+  session's **open** (public at 09:30 ET) against the prior session's close;
+  every other context column is measured as of the prior close.
+- Backtest numbers produced before 2026-08-09 for the confluence, consolidation,
+  CCS and pattern-engine strategies are **not comparable** to current ones — the
+  older runs contained this look-ahead.
+- The invariant is pinned by `tests/unit/test_daily_lookahead.py`.
 
 ---
 
