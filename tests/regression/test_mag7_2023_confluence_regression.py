@@ -21,6 +21,16 @@ The fixture was produced on 2026-08-09 with:
         --symbols COIN TSLA SHOP MSFT AFRM NVDA AAPL AMZN NOW CRWD HOOD GOOG
         --risk-pct 0.5 --strategy confluence
 
+Local cache caveat (2026-11-27):
+    The reference was produced while every CRWD cache file was on IBKR's
+    unadjusted price scale.  CRWD's daily bars were later re-fetched after
+    IBKR began returning CRWD history adjusted by a factor of 4, but its 15m
+    bars were not, so a cache in that state has daily and 15m prices on
+    different scales and a x4 drop at the 2022/2023 daily seam.  On such a
+    cache this test fails: CRWD 59 -> 48 trades, and the 4-position cap shifts
+    the other tickers' counts.  Do not regenerate the fixture from an
+    inconsistent cache; re-fetch every CRWD timeframe together first.
+
 Changes since 2026-04-21 fixture:
   - ⚠ Daily-bar look-ahead removed from the backtest harness (2026-08-09).
     Daily and SPY-daily bars are date-stamped at UTC midnight, which converts

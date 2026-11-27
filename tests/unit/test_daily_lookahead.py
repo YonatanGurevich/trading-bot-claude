@@ -26,10 +26,6 @@ Both halves matter and both are asserted below:
   * no bar dated ≥ D is delivered during session D (no look-ahead), and
   * every bar dated ≤ D-1 *has* been delivered by session D's first tick
     (no over-correction — the fix must not starve the daily layer).
-
-Companion test: ``tests/unit/test_orb_engine.py::test_daily_lookahead_defence``
-covers ORBEngine's own in-engine defence, which is belt-and-braces on top of
-the harness gate fixed here.
 """
 
 from __future__ import annotations
@@ -304,7 +300,7 @@ def test_multi_ticker_never_leaks_the_current_session_daily_bar():
 
 
 def test_multi_ticker_5m_path_never_leaks_either():
-    """5-minute triggers (confluence_5m, CCS, ORB) use the same flush loop."""
+    """5-minute triggers (confluence_5m, CCS) use the same flush loop."""
     daily_sessions, spy_sessions = _run_multi(timeframe="5m")
     _assert_no_lookahead(_RecordingEngine.observations, daily_sessions, spy_sessions)
 
@@ -323,9 +319,8 @@ def test_multi_ticker_first_session_has_an_empty_daily_buffer():
 
 def test_multi_ticker_poisoned_session_bar_is_invisible_all_day():
     """
-    End-to-end poison test (mirrors the ORB engine's own defence test): a
-    session whose daily bar carries an absurd close must not be observable
-    at any tick of that session.
+    End-to-end poison test: a session whose daily bar carries an absurd
+    close must not be observable at any tick of that session.
     """
     sess       = _sessions(4)
     poisoned   = sess[2]
